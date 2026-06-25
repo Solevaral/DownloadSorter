@@ -1,0 +1,10 @@
+# User data
+settings.json
+movelog.json
+
+# Build artifacts
+*.exe
+*.zip
+
+# Local notes
+reminder.txt

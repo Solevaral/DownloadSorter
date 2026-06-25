@@ -1,0 +1,64 @@
+name: Build and Release
+
+# Triggers on pushing a version tag (e.g. v1.0, v1.1),
+# or manually via Actions -> Run workflow (with a tag input).
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.1)'
+        required: true
+
+permissions:
+  contents: write   # required so the workflow can create releases
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ps2exe
+        shell: powershell
+        run: Install-Module ps2exe -Force -Scope CurrentUser
+
+      - name: Build DownloadSorter.exe
+        shell: powershell
+        run: |
+          Invoke-ps2exe `
+            -inputFile DownloadSorter.ps1 `
+            -outputFile DownloadSorter.exe `
+            -noConsole -STA `
+            -iconFile DownloadSorter.ico `
+            -title DownloadSorter `
+            -product DownloadSorter `
+            -description "Auto-organize your Downloads folder"
+
+      - name: Determine tag
+        id: tag
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create / update release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" DownloadSorter.exe --clobber
+          else
+            gh release create "$TAG" DownloadSorter.exe \
+              --target main \
+              --title "DownloadSorter $TAG" \
+              --generate-notes
+          fi
